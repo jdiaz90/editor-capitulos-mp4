@@ -1,84 +1,78 @@
-# src/dialogos.py
-import FreeSimpleGUI as sg
-from .validacion import validar_capitulo
+"""Diálogo único para añadir y editar capítulos."""
+from PySide6.QtWidgets import (
+    QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QVBoxLayout, QWidget,
+)
 
-def tiempo_actual_segundos(player):
-    return f"{player.get_time()/1000:.6f}"
+from .capitulos import Capitulo
+from .utilidades import fmt_tiempo, parse_tiempo
 
-def editar_capitulo(idx, capitulos, window, player):
-    opciones = ['Inicio (s)', 'Fin (s)', 'Título']
-    evp, valp = sg.Window(
-        'Seleccionar campo',
-        [[sg.Text('¿Qué quieres editar?')],
-         [sg.Combo(opciones, default_value=opciones[0], key='-COLUMNA-', readonly=True)],
-         [sg.Button('OK'), sg.Button('Cancelar')]],
-        modal=True
-    ).read(close=True)
 
-    if evp != 'OK':
-        return
+class DialogoCapitulo(QDialog):
+    def __init__(self, modelo, obtener_tiempo, capitulo: Capitulo, nuevo=True, parent=None):
+        super().__init__(parent)
+        self.modelo = modelo
+        self.obtener_tiempo = obtener_tiempo
+        self.setWindowTitle("Añadir capítulo" if nuevo else "Editar capítulo")
+        self.setMinimumWidth(460)
 
-    map_col = {'Inicio (s)':1, 'Fin (s)':2, 'Título':3}
-    col_idx = map_col[valp['-COLUMNA-']]
+        self.ed_inicio = QLineEdit(fmt_tiempo(capitulo.inicio))
+        self.ed_fin = QLineEdit(fmt_tiempo(capitulo.fin))
+        self.ed_titulo = QLineEdit(capitulo.titulo)
+        self.ed_titulo.setPlaceholderText("Nombre del capítulo")
 
-    # Valores actuales para validación
-    inicio_actual = capitulos[idx][1]
-    fin_actual = capitulos[idx][2]
-    titulo_actual = capitulos[idx][3]
+        form = QFormLayout()
+        form.addRow("Inicio", self._con_boton(self.ed_inicio))
+        form.addRow("Fin", self._con_boton(self.ed_fin))
+        form.addRow("Título", self.ed_titulo)
 
-    layout = [
-        [sg.Input(default_text=str(capitulos[idx][col_idx]), key='-VAL-'),
-         sg.Button('Usar tiempo actual')],
-        [sg.Button('OK'), sg.Button('Cancelar')]
-    ]
-    win = sg.Window(f'Editar {valp["-COLUMNA-"]}', layout, modal=True)
-    while True:
-        e_ev, e_vals = win.read()
-        if e_ev in (sg.WINDOW_CLOSED, 'Cancelar'):
-            break
-        if e_ev == 'Usar tiempo actual':
-            win['-VAL-'].update(tiempo_actual_segundos(player))
-        if e_ev == 'OK':
-            nuevo_valor = e_vals['-VAL-']
-            # Preparar datos para validar según columna
-            if col_idx == 1:
-                if not validar_capitulo(nuevo_valor, fin_actual, titulo_actual, player.get_length()/1000):
-                    continue
-            elif col_idx == 2:
-                if not validar_capitulo(inicio_actual, nuevo_valor, titulo_actual, player.get_length()/1000):
-                    continue
-            elif col_idx == 3:
-                if not validar_capitulo(inicio_actual, fin_actual, nuevo_valor, player.get_length()/1000):
-                    continue
-            capitulos[idx][col_idx] = nuevo_valor
-            window['-TABLA-'].update(values=capitulos)
-            break
-    win.close()
+        ayuda = QLabel("Tiempos en segundos (83.5) o hh:mm:ss.mmm")
+        ayuda.setObjectName("ayuda")
+        self.lbl_error = QLabel("")
+        self.lbl_error.setObjectName("error")
+        self.lbl_error.setWordWrap(True)
 
-def añadir_capitulo(capitulos, window, player):
-    layout = [
-        [sg.Text('Inicio (segundos)'), sg.Input(key='-INICIO-'),
-         sg.Button('Usar tiempo actual', key='-TINI-')],
-        [sg.Text('Fin (segundos)'), sg.Input(key='-FIN-'),
-         sg.Button('Usar tiempo actual', key='-TFIN-')],
-        [sg.Text('Título'), sg.Input(key='-TITULO-')],
-        [sg.Button('OK'), sg.Button('Cancelar')]
-    ]
-    win = sg.Window('Añadir capítulo', layout, modal=True)
-    while True:
-        a_ev, a_vals = win.read()
-        if a_ev in (sg.WINDOW_CLOSED, 'Cancelar'):
-            break
-        if a_ev == '-TINI-':
-            win['-INICIO-'].update(tiempo_actual_segundos(player))
-        if a_ev == '-TFIN-':
-            win['-FIN-'].update(tiempo_actual_segundos(player))
-        if a_ev == 'OK':
-            if validar_capitulo(a_vals['-INICIO-'], a_vals['-FIN-'], a_vals['-TITULO-'], player.get_length()/1000):
-                capitulos.append([len(capitulos), a_vals['-INICIO-'], a_vals['-FIN-'], a_vals['-TITULO-']])
-                window['-TABLA-'].update(values=capitulos)
-            # Si no es válido, no se cierra y se muestra error desde validar_capitulo
-            else:
-                continue
-            break
-    win.close()
+        botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        botones.button(QDialogButtonBox.Ok).setText("Aceptar")
+        botones.button(QDialogButtonBox.Ok).setProperty("tipo", "primario")
+        botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
+        botones.accepted.connect(self._aceptar)
+        botones.rejected.connect(self.reject)
+
+        lay = QVBoxLayout(self)
+        lay.addLayout(form)
+        lay.addWidget(ayuda)
+        lay.addWidget(self.lbl_error)
+        lay.addWidget(botones)
+        self.ed_titulo.setFocus()
+
+    def _con_boton(self, editor: QLineEdit) -> QWidget:
+        cont = QWidget()
+        fila = QHBoxLayout(cont)
+        fila.setContentsMargins(0, 0, 0, 0)
+        btn = QPushButton("Tiempo actual")
+        btn.setAutoDefault(False)
+        btn.clicked.connect(lambda: editor.setText(fmt_tiempo(self.obtener_tiempo())))
+        fila.addWidget(editor, 1)
+        fila.addWidget(btn)
+        return cont
+
+    def _aceptar(self):
+        try:
+            inicio = parse_tiempo(self.ed_inicio.text())
+            fin = parse_tiempo(self.ed_fin.text())
+        except ValueError:
+            self.lbl_error.setText("Inicio y fin deben ser tiempos válidos.")
+            return
+        msg = self.modelo.validar(inicio, fin, self.ed_titulo.text())
+        if msg:
+            self.lbl_error.setText(msg)
+            return
+        self.accept()
+
+    def resultado(self) -> Capitulo:
+        return Capitulo(
+            parse_tiempo(self.ed_inicio.text()),
+            parse_tiempo(self.ed_fin.text()),
+            self.ed_titulo.text().strip(),
+        )

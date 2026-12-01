@@ -1,55 +1,32 @@
-import FreeSimpleGUI as sg
-from src import config_app, reproductor, capitulos, utilidades, layouts, eventos
+"""Editor de capítulos MP4 — punto de entrada."""
+import os
+import sys
 
-# --- Inicialización ---
-config, vlc_path = config_app.cargar_config()
-import vlc
+from PySide6.QtWidgets import QApplication, QMessageBox
 
-sg.theme('SystemDefault')
-video = utilidades.seleccionar_video()
+from src import config_app, estilos
+from src.ventana import VentanaPrincipal
 
-capitulos_list = capitulos.extraer(video)
-col_names = ['#', 'Inicio (s)', 'Fin (s)', 'Título']
 
-layout = [
-    [layouts.crear_col_video(),
-     layouts.crear_col_tabla(col_names, capitulos_list)],
-    [sg.Button('Salir')]
-]
+def main() -> int:
+    app = QApplication(sys.argv)
+    app.setApplicationName("Editor de capítulos MP4")
+    app.setStyle("Fusion")
+    app.setStyleSheet(estilos.QSS)
 
-window = sg.Window('Editor MP4', layout, finalize=True,
-                   resizable=True, size=(1400, 800))
+    try:
+        vlc = config_app.preparar_vlc()
+    except config_app.ConfigError as e:
+        QMessageBox.critical(None, "VLC no disponible", str(e))
+        return 1
 
-# --- Reproductor VLC ---
-player, duracion_ms = reproductor.crear({
-    "video_path": video,
-    "canvas_elem": window['-CANVAS-'],
-    "slider_elem": window['-SLIDER-'],
-    "osd_elem": window['-OSD-'],
-    "tiempo_elem": window['-TIME-']
-})
-window['-SLIDER-'].update(range=(0, duracion_ms / 1000))
-slider_dragging = False
+    # Opcional: python app.py ruta/al/video.mp4
+    ruta = sys.argv[1] if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]) else None
 
-# --- Bucle principal ---
-while True:
-    ev, vals = window.read(timeout=100)
-    if ev in (sg.WINDOW_CLOSED, 'Salir'):
-        break
+    ventana = VentanaPrincipal(vlc, ruta)
+    ventana.show()
+    return app.exec()
 
-    # Actualizar tiempo y slider
-    ms = reproductor.actualizar_tiempo(player, window['-TIME-'], vals['-OSD-'])
-    if not slider_dragging:
-        window['-SLIDER-'].update(value=ms / 1000)
 
-    if ev == '-SLIDER-':
-        slider_dragging = True
-        player.set_time(int(float(vals['-SLIDER-']) * 1000))
-        slider_dragging = False
-
-    # Enviar el resto de eventos al gestor
-    eventos.manejar_evento(ev, vals, player, capitulos_list, window, video)
-
-# --- Limpieza carpeta temp ---
-utilidades.limpiar_temp(capitulos.TEMP_DIR)
-window.close()
+if __name__ == "__main__":
+    sys.exit(main())

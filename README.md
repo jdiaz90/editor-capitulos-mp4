@@ -1,85 +1,68 @@
-# Editor de Capítulos MP4
+# Editor de capítulos MP4
 
-Una herramienta de escritorio para extraer, editar y gestionar los capítulos de un archivo de vídeo MP4. Construida con FreeSimpleGUI, VLC y FFmpeg/FFprobe.
+Herramienta de escritorio para ver, editar y aplicar los capítulos de un vídeo MP4.
+Interfaz en PySide6 (Qt) con tema oscuro, reproductor VLC incrustado y FFmpeg/FFprobe.
 
-## Características
+## Qué hay de nuevo respecto a la versión FreeSimpleGUI
 
-* **Extracción de Capítulos:** Lee automáticamente los metadatos de capítulos de un archivo MP4.
-
-* **Reproductor de Vídeo:** Reproduce el vídeo directamente en la interfaz de la aplicación, mostrando el progreso y el tiempo actual.
-
-* **Edición de Capítulos:**
-
-  * Añade nuevos capítulos.
-
-  * Edita el tiempo de inicio, el tiempo de fin y el título de los capítulos existentes.
-
-  * Elimina capítulos de la lista.
-
-* **Integración con Herramientas:** Utiliza FFprobe para la extracción y FFmpeg para la aplicación de los cambios a un nuevo archivo de vídeo.
-
-* **Interfaz Sencilla:** Una GUI intuitiva que combina el reproductor de vídeo con la tabla de capítulos.
+* Tema oscuro moderno y diseño redimensionable con panel dividido.
+* **Línea de tiempo con los capítulos dibujados** (clic/arrastre para moverse, tooltip con título).
+* Edición en línea en la tabla (doble clic) y diálogo único para añadir/editar.
+* Tiempos en formato `hh:mm:ss.mmm` (también acepta segundos: `83.5`).
+* Filas con errores o solapes marcadas en rojo.
+* Nuevas acciones: dividir capítulo, «Inicio/Fin = ahora», saltar entre capítulos, fotograma a fotograma, velocidad y volumen.
+* Atajos de teclado y arrastrar/soltar un vídeo en la ventana.
+* Guardado en un solo paso de FFmpeg, en segundo plano, con barra de progreso y cancelación.
+* Se **conservan los metadatos originales** del vídeo (antes se borraban) y todos los títulos admiten comillas y símbolos.
+* Aviso al cerrar o abrir otro vídeo con cambios sin aplicar.
 
 ## Requisitos
 
-* Python 3.x
-
-* FreeSimpleGUI
-
-* Python-VLC
-
-* VLC Media Player
-
-* FFmpeg y FFprobe (deben estar instalados y accesibles desde la línea de comandos)
-
-## Estructura del Proyecto
-
-* `app.py`: El punto de entrada principal de la aplicación.
-
-* `src/`: Directorio que contiene los módulos de la aplicación.
-
-  * `capitulos.py`: Funciones para extraer y guardar los datos de los capítulos.
-
-  * `config_app.py`: Gestiona la configuración de la aplicación y la ruta de VLC.
-
-  * `dialogos.py`: Contiene las ventanas de diálogo para la edición y adición de capítulos.
-
-  * `eventos.py`: Manejador de eventos para la ventana principal.
-
-  * `layouts.py`: Define el diseño de la interfaz de usuario.
-
-  * `reproductor.py`: Funciones para incrustar y controlar el reproductor VLC.
-
-  * `tabla.py`: Componente para la tabla de capítulos.
-
-  * `utilidades.py`: Funciones de ayuda como la selección de archivos y la limpieza de directorios temporales.
-
-  * `validacion.py`: Valida la entrada de datos en los formularios de edición.
+* Python 3.9+
+* `pip install -r requirements.txt` (PySide6, python-vlc)
+* VLC Media Player (misma arquitectura que Python: 64 bits con 64 bits)
+* FFmpeg y FFprobe accesibles desde la terminal
 
 ## Uso
 
-1. **Configuración:** Asegúrate de tener `config.json` en el mismo directorio que `app.py`. En este archivo, puedes especificar la ruta a tu instalación de VLC si la detección automática falla.
+```
+python app.py                 # abre un selector de archivos
+python app.py mi_video.mp4    # abre directamente un vídeo
+```
 
-   ```
-   {
-     "vlc_path": ""
-   }
-   
-   ```
+`config.json` es opcional; solo hace falta si VLC no se detecta solo:
 
-2. **Ejecutar:**
+```
+{ "vlc_path": "C:\\Program Files\\VideoLAN\\VLC" }
+```
 
-   ```
-   python app.py
-   
-   ```
+### Atajos
 
-3. **Seleccionar vídeo:** Al iniciar, se te pedirá que selecciones un archivo de vídeo MP4.
+| Acción | Atajo |
+|---|---|
+| Abrir / Guardar | Ctrl+O / Ctrl+S |
+| Reproducir/pausa | Espacio |
+| ±5 s | ← / → |
+| Capítulo anterior/siguiente | Ctrl+← / Ctrl+→ |
+| Fotograma anterior/siguiente | , / . |
+| Añadir / Editar / Eliminar | Ctrl+N / Ctrl+E / Supr |
+| Inicio = ahora / Fin = ahora | [ / ] |
+| Dividir capítulo aquí | Ctrl+B |
 
-4. **Gestionar capítulos:** Utiliza los botones en el panel derecho para `Añadir`, `Editar` o `Eliminar` capítulos.
+## Estructura
 
-5. **Guardar:** Una vez que hayas terminado de editar, haz clic en `Guardar y aplicar cambios`. Esto creará una copia del vídeo original en el directorio `output/` con los nuevos capítulos aplicados.
+* `app.py`: punto de entrada.
+* `src/ventana.py`: ventana principal y lógica de interacción.
+* `src/modelo.py`: modelo de la tabla (validación y avisos).
+* `src/capitulos.py`: ffprobe, ffmetadata y exportación con ffmpeg.
+* `src/reproductor.py`: VLC incrustado.
+* `src/widgets.py`: línea de tiempo.
+* `src/dialogos.py`: diálogo de capítulo.
+* `src/estilos.py`: tema.
+* `src/config_app.py`, `src/utilidades.py`: configuración y ayudas.
+
+Sustituyen a `layouts.py`, `tabla.py`, `eventos.py` y `validacion.py` de la versión anterior.
 
 ## Licencia
 
-Este proyecto está bajo la Licencia MIT. Para más detalles, consulta el archivo [LICENSE](./LICENSE) en el repositorio.
+MIT.

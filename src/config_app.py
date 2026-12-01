@@ -1,55 +1,81 @@
-import os
-import sys
+"""Configuración de la aplicación y localización de VLC."""
 import json
+import os
 import platform
-import FreeSimpleGUI as sg
 
-CONFIG_FILE = 'config.json'
+from .utilidades import BASE_DIR
 
-def cargar_config():
-    if not os.path.exists(CONFIG_FILE):
-        sg.popup_error("No se encontró config.json")
-        raise SystemExit
+CONFIG_FILE = BASE_DIR / "config.json"
 
-    with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
-        config = json.load(f)
+RUTAS_TIPICAS = [
+    r"C:\Program Files\VideoLAN\VLC",
+    r"C:\Program Files (x86)\VideoLAN\VLC",
+    "/usr/lib/vlc",
+    "/usr/local/lib/vlc",
+    "/Applications/VLC.app/Contents/MacOS/lib",
+]
+LIBRERIAS = ("libvlc.dll", "libvlc.dylib", "libvlc.so")
 
-    vlc_path = config.get('vlc_path', '').strip()
 
-    # Si no está configurado, intentar localizar VLC automáticamente en rutas típicas
-    if not vlc_path:
-        posibles = [
-            r"C:\Program Files\VideoLAN\VLC",
-            r"C:\Program Files (x86)\VideoLAN\VLC",
-            "/usr/lib/vlc",
-            "/usr/local/lib/vlc",
-            "/Applications/VLC.app/Contents/MacOS/lib"
-        ]
-        for ruta in posibles:
-            if os.path.exists(os.path.join(ruta, "libvlc.dll")) or \
-               os.path.exists(os.path.join(ruta, "libvlc.dylib")) or \
-               os.path.exists(os.path.join(ruta, "libvlc.so")):
-                vlc_path = ruta
+class ConfigError(Exception):
+    """Error de configuración que se muestra al usuario."""
+
+
+def cargar_config() -> dict:
+    """Lee config.json. Si no existe, usa valores por defecto."""
+    if not CONFIG_FILE.exists():
+        return {}
+    try:
+        with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        raise ConfigError(f"No se pudo leer {CONFIG_FILE.name}: {e}")
+
+
+def _tiene_libvlc(ruta: str) -> bool:
+    return os.path.isdir(ruta) and any(
+        os.path.exists(os.path.join(ruta, lib)) for lib in LIBRERIAS
+    )
+
+
+def _registrar_ruta(ruta: str) -> None:
+    """Hace visible la carpeta de VLC para este proceso."""
+    sistema = platform.system()
+    if sistema == "Windows":
+        os.environ["PATH"] = ruta + os.pathsep + os.environ.get("PATH", "")
+        if hasattr(os, "add_dll_directory"):
+            os.add_dll_directory(ruta)
+    else:
+        var = "LD_LIBRARY_PATH" if sistema == "Linux" else "DYLD_LIBRARY_PATH"
+        os.environ[var] = ruta + os.pathsep + os.environ.get(var, "")
+    plugins = os.path.join(ruta, "plugins")
+    if os.path.isdir(plugins):
+        os.environ.setdefault("VLC_PLUGIN_PATH", plugins)
+
+
+def preparar_vlc():
+    """Localiza VLC, importa python-vlc y devuelve el módulo."""
+    vlc_path = str(cargar_config().get("vlc_path", "")).strip()
+
+    if vlc_path:
+        if not _tiene_libvlc(vlc_path):
+            raise ConfigError(
+                f"La ruta '{vlc_path}' no contiene libvlc.\n"
+                f"Revisa 'vlc_path' en {CONFIG_FILE.name}."
+            )
+        _registrar_ruta(vlc_path)
+    else:
+        for ruta in RUTAS_TIPICAS:
+            if _tiene_libvlc(ruta):
+                _registrar_ruta(ruta)
                 break
 
-    if not vlc_path or not os.path.exists(vlc_path):
-        sg.popup_error(f"No se pudo encontrar VLC. Ajusta 'vlc_path' en {CONFIG_FILE}")
-        raise SystemExit
-
-    # Comprobar que contiene libvlc
-    if not any(os.path.exists(os.path.join(vlc_path, lib))
-               for lib in ("libvlc.dll", "libvlc.dylib", "libvlc.so")):
-        sg.popup_error(f"La ruta '{vlc_path}' no contiene libvlc.")
-        raise SystemExit
-
-    # Añadir carpeta al PATH del proceso (Windows) o LD_LIBRARY_PATH/DYLD (Linux/Mac)
-    if platform.system() == "Windows":
-        os.environ["PATH"] = vlc_path + os.pathsep + os.environ.get("PATH", "")
-        if hasattr(os, "add_dll_directory"):
-            os.add_dll_directory(vlc_path)
-    else:
-        # En Unix/Mac, añadir a variables de librería
-        lib_env = "LD_LIBRARY_PATH" if platform.system() == "Linux" else "DYLD_LIBRARY_PATH"
-        os.environ[lib_env] = vlc_path + os.pathsep + os.environ.get(lib_env, "")
-
-    return config, vlc_path
+    try:
+        import vlc  # noqa: PLC0415 (se importa tarde a propósito)
+    except Exception as e:
+        raise ConfigError(
+            "No se pudo cargar VLC.\n"
+            f"Instala VLC (misma arquitectura que Python) o indica su carpeta en "
+            f"'vlc_path' de {CONFIG_FILE.name}.\n\nDetalle: {e}"
+        )
+    return vlc
